@@ -159,7 +159,7 @@ android {
 }
 
 dependencies {
-    implementation("fr.hopcast:sdk-hopcast-android:0.6.0")
+    implementation("fr.hopcast:sdk-hopcast-android:0.7.2")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")
 
     // Optional, Watch Together with Media3 / ExoPlayer only (section 2.14).
@@ -193,7 +193,7 @@ android {
 }
 
 dependencies {
-    implementation 'fr.hopcast:sdk-hopcast-android:0.6.0'
+    implementation 'fr.hopcast:sdk-hopcast-android:0.7.2'
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.0.4'
 
     // Optional, Watch Together with Media3 / ExoPlayer only (section 2.14).

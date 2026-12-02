@@ -1,0 +1,175 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "fr.hopcast",
+    "module": "sdk-hopcast-android",
+    "version": "0.7.2",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "8.5"
+    }
+  },
+  "variants": [
+    {
+      "name": "releaseVariantReleaseApiPublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-api"
+      },
+      "dependencies": [
+        {
+          "group": "androidx.lifecycle",
+          "module": "lifecycle-runtime-ktx",
+          "version": {
+            "requires": "2.6.1"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "1.9.22"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "sdk-hopcast-android-0.7.2.aar",
+          "url": "sdk-hopcast-android-0.7.2.aar",
+          "size": 918690,
+          "sha512": "ccf6b46d59425ea05db53484f95e18bbcd7b617aa7e2ee720cf971fd08cc128668cfee32a62193d360c856a997bb352e3dfe7248ecfc90ebb7bbfd00d753813d",
+          "sha256": "65885e500a40e4fee7617b6cc44786b8d1457344f93f6b469859f09b6dbe44d9",
+          "sha1": "f59e10fdf876e4241d57ffdcb1738eb21f05f5a7",
+          "md5": "9e388e7fd4b10582044f126bf7a410e8"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseRuntimePublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "dependencies": [
+        {
+          "group": "androidx.core",
+          "module": "core-ktx",
+          "version": {
+            "requires": "1.10.1"
+          }
+        },
+        {
+          "group": "androidx.appcompat",
+          "module": "appcompat",
+          "version": {
+            "requires": "1.6.1"
+          }
+        },
+        {
+          "group": "com.google.android.gms",
+          "module": "play-services-nearby",
+          "version": {
+            "requires": "18.7.0"
+          }
+        },
+        {
+          "group": "com.squareup.okhttp3",
+          "module": "okhttp-bom",
+          "version": {
+            "requires": "4.10.0"
+          },
+          "attributes": {
+            "org.gradle.category": "platform"
+          },
+          "endorseStrictVersions": true
+        },
+        {
+          "group": "com.squareup.okhttp3",
+          "module": "okhttp"
+        },
+        {
+          "group": "com.google.code.gson",
+          "module": "gson",
+          "version": {
+            "requires": "2.10.1"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-coroutines-android",
+          "version": {
+            "requires": "1.7.1"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-serialization-json",
+          "version": {
+            "requires": "1.6.2"
+          }
+        },
+        {
+          "group": "androidx.lifecycle",
+          "module": "lifecycle-livedata-ktx",
+          "version": {
+            "requires": "2.6.1"
+          }
+        },
+        {
+          "group": "androidx.lifecycle",
+          "module": "lifecycle-service",
+          "version": {
+            "requires": "2.6.1"
+          }
+        },
+        {
+          "group": "com.hivemq",
+          "module": "hivemq-mqtt-client",
+          "version": {
+            "requires": "1.3.3"
+          }
+        },
+        {
+          "group": "io.netty",
+          "module": "netty-codec-http",
+          "version": {
+            "requires": "4.1.99.Final"
+          }
+        },
+        {
+          "group": "androidx.lifecycle",
+          "module": "lifecycle-runtime-ktx",
+          "version": {
+            "requires": "2.6.1"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "1.9.22"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "sdk-hopcast-android-0.7.2.aar",
+          "url": "sdk-hopcast-android-0.7.2.aar",
+          "size": 918690,
+          "sha512": "ccf6b46d59425ea05db53484f95e18bbcd7b617aa7e2ee720cf971fd08cc128668cfee32a62193d360c856a997bb352e3dfe7248ecfc90ebb7bbfd00d753813d",
+          "sha256": "65885e500a40e4fee7617b6cc44786b8d1457344f93f6b469859f09b6dbe44d9",
+          "sha1": "f59e10fdf876e4241d57ffdcb1738eb21f05f5a7",
+          "md5": "9e388e7fd4b10582044f126bf7a410e8"
+        }
+      ]
+    }
+  ]
+}

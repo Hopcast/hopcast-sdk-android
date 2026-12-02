@@ -215,7 +215,7 @@ Notes:
   themselves (plus the usual `google-services` plugin and `google-services.json`). Without
   it the online mode still works whenever your app is running — it just can't be woken up.
 - **R8 / ProGuard**: see [section 1.3](#13-r8--proguard-minified-release-builds).
-- **`sdk-hopcast-android-media3`** is optional and declares no dependency: keep
+- **`sdk-hopcast-android-media3`** is optional and does not depend on the SDK or on Media3: keep
   `fr.hopcast:sdk-hopcast-android` (same version) and add your own Media3 version
   (`androidx.media3:media3-exoplayer`, 1.2.1 or later).
 

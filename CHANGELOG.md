@@ -28,7 +28,7 @@ implementation("fr.hopcast:sdk-hopcast-android-media3:0.7.2")
     `invitations`, `currentSession`, `isAvailable`), `WatchTogetherSession`, sources, states, events, end reasons,
     `WatchTogetherError`, `PlayerClock`.
   - **New optional artifact `fr.hopcast:sdk-hopcast-android-media3:0.7.2`** providing `Media3PlayerClock`. It
-    declares no dependency: the app brings `fr.hopcast:sdk-hopcast-android` and its own Media3 version.
+    does not depend on the SDK or on Media3: the app brings `fr.hopcast:sdk-hopcast-android` and its own Media3 version.
 - **Kill switch**: when the SDK key is revoked (`403 {"error":"sdk key revoked"}` on token refresh) the SDK shuts
   down for good (MQTT, device-to-device, reporting), purges its credentials, keeps the local reporting queue and
   notifies the app once on the main thread. New: `HopcastSDK.setSdkDisabledListener(listener)`,

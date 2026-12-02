@@ -1,0 +1,76 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "fr.hopcast",
+    "module": "sdk-hopcast-android-media3",
+    "version": "0.7.2",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "8.5"
+    }
+  },
+  "variants": [
+    {
+      "name": "releaseVariantReleaseApiPublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-api"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "1.9.22"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "sdk-hopcast-android-media3-0.7.2.aar",
+          "url": "sdk-hopcast-android-media3-0.7.2.aar",
+          "size": 3094,
+          "sha512": "5472228b50c5921450e55701b8f3960ec4b3ca3e2d4b067a7f9ef204ee38abbb730bb4977d10dc6873b3a792072d3dc881bda5a864b20938189827b53ac1ad55",
+          "sha256": "2968703459c74c08c4727c532ba6268e689329c0b57d25cc3cc1bf010f2cf9fd",
+          "sha1": "62697379a4d21a2c5ffac31848f282821fcecc42",
+          "md5": "ffc2350acc2c10349a78b2badc123b5f"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseRuntimePublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "1.9.22"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "sdk-hopcast-android-media3-0.7.2.aar",
+          "url": "sdk-hopcast-android-media3-0.7.2.aar",
+          "size": 3094,
+          "sha512": "5472228b50c5921450e55701b8f3960ec4b3ca3e2d4b067a7f9ef204ee38abbb730bb4977d10dc6873b3a792072d3dc881bda5a864b20938189827b53ac1ad55",
+          "sha256": "2968703459c74c08c4727c532ba6268e689329c0b57d25cc3cc1bf010f2cf9fd",
+          "sha1": "62697379a4d21a2c5ffac31848f282821fcecc42",
+          "md5": "ffc2350acc2c10349a78b2badc123b5f"
+        }
+      ]
+    }
+  ]
+}

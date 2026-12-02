@@ -1,5 +1,94 @@
 # Changelog
 
+## 0.7.2 — 2026-12-03
+
+First public 0.7.x on Android (previous public release: 0.6.0). It contains Watch Together (developed as 0.7.0,
+never published separately), the SDK key kill switch (0.6.1, never published separately) and two fixes of file
+sending. Interoperates with iOS HopcastKit 0.7.2.
+
+```kotlin
+implementation("fr.hopcast:sdk-hopcast-android:0.7.2")
+// Optional, only if you use Media3 / ExoPlayer (ready-made PlayerClock):
+implementation("fr.hopcast:sdk-hopcast-android-media3:0.7.2")
+```
+
+### Highlights
+
+- **Watch Together**: synchronized group playback of one media between nearby devices, interoperable with iOS
+  HopcastKit 0.7.2. Opt-in with `HopcastSDK.Builder.setWatchTogetherEnabled(true)`; off by default.
+  - One device hosts a local file or an HTTP(S) stream (`WatchTogetherSource.LocalFile` / `Http`, with per-device
+    headers and `sourceGroupId`); nearby devices get an invitation, join, open a local playback URL in the app's
+    own player and play in sync (a few tens of milliseconds). Play, pause, seek and rate are shared.
+  - Any participant can control playback or stop the session for everyone (`end()`). A leading device that leaves
+    hands over at once; one that disappears is replaced after a short grace period.
+  - The media is shared between nearby Android devices over Wi-Fi peer-to-peer, so a server stream is downloaded
+    about once per group. HTTP headers and credentials stay on the device. A device reachable only over Bluetooth
+    gets playback control but no media data.
+  - New package `fr.hopcast.sdk.watchtogether`: `WatchTogether` (`host`, `join`, `setInvitationListener`,
+    `invitations`, `currentSession`, `isAvailable`), `WatchTogetherSession`, sources, states, events, end reasons,
+    `WatchTogetherError`, `PlayerClock`.
+  - **New optional artifact `fr.hopcast:sdk-hopcast-android-media3:0.7.2`** providing `Media3PlayerClock`. It
+    declares no dependency: the app brings `fr.hopcast:sdk-hopcast-android` and its own Media3 version.
+- **Kill switch**: when the SDK key is revoked (`403 {"error":"sdk key revoked"}` on token refresh) the SDK shuts
+  down for good (MQTT, device-to-device, reporting), purges its credentials, keeps the local reporting queue and
+  notifies the app once on the main thread. New: `HopcastSDK.setSdkDisabledListener(listener)`,
+  `HopcastSDK.isDisabled`, `SdkDisabledReason` (`SDK_KEY_REVOKED`), `HopcastIdentityException.SdkDisabled`. Every
+  API is then a silent no-op; only a build shipping a new SDK key brings the SDK back (through `provision`). A
+  running Watch Together session ends with `Ended(SdkDisabled)`.
+- **A send connects by itself.** On the Bluetooth LE transports (the default), `trySendFiles` / `sendFiles` refused
+  with `NO_CONNECTED_RECIPIENT` any recipient not currently connected, although the ids given by the discovery
+  listener are discovered neighbors, not connected ones: after a first transfer with `disconnectAfterTransfer`, or
+  after an app restart, the next send failed. Now a known (discovered or previously connected) recipient that is
+  not connected is invited by the SDK itself (as `inviteNeighbors` does) and the send returns
+  `Started(transferId)`; the transfer to it starts once the link is up.
+  - No link within **25 s**, or connection refused by the peer: that recipient fails through the normal events,
+    `TRANSFER_FAILED` + `TransferFailed(CONNECTION_TIMEOUT)`.
+  - Mixed send (connected + to link): one transfer, one invitation. It leaves once every recipient is linked, or at
+    the 25 s mark for those that are (the others fail with `CONNECTION_TIMEOUT`). Connected recipients may
+    therefore wait up to 25 s in a mixed send.
+  - `NO_CONNECTED_RECIPIENT` only when none of the ids is connected or known (or sharing is off).
+    `SOURCE_UNREADABLE` and `NOT_READY` are unchanged.
+  - `TOO_LARGE_FOR_BLUETOOTH` for a not-yet-linked recipient: refused up front only if the SDK already knows the
+    peer state; otherwise decided once linked (Wi-Fi upgrade: usual pending flow; Bluetooth cannot carry the files:
+    that recipient fails with `TransferErrorReason.TOO_LARGE_FOR_BLUETOOTH`).
+  - Legacy `sendFiles` follows the same rules (a transfer id instead of `null` for known recipients). Re-sending
+    after an automatic disconnect works. Calling `inviteNeighbors` before sending is now optional (still useful to
+    warm the link up). The deprecated `NEARBY` transport is unchanged.
+- **Fast link kept while an invitation awaits the recipient's decision** (a recipient can take its time to
+  accept). On the Bluetooth LE transports, a file that needs Wi-Fi failed when the recipient took more than 30 s to
+  accept: the Wi-Fi channel opened for the transfer was torn down as idle, and the sender failed with a misleading
+  `TOO_LARGE_FOR_BLUETOOTH`. Both sides now keep that channel up while the decision is pending (up to 5 min;
+  released on accept, reject, cancel, failure). If the channel is gone anyway when the recipient accepts, the sender
+  upgrades to Wi-Fi again before sending; it fails only if that upgrade does not succeed within 45 s
+  (`CONNECTION_TIMEOUT`), or with `TOO_LARGE_FOR_BLUETOOTH` only when the recipient can no longer use Wi-Fi. Present
+  since 0.6.0.
+- Docs: `Builder.setAutoDisconnectAfterTransfer` is honoured by the Nearby transport only; on the Bluetooth LE
+  transports a link is dropped after a send only when that send passes `disconnectAfterTransfer = true` (KDoc
+  corrected, behaviour unchanged).
+
+### Compatibility
+
+- No public declaration of 0.6.0 was removed or changed; no new enum value in existing enums. No new manifest entry
+  or permission compared to 0.6.0. Wire protocol unchanged: a 0.7.2 device exchanges files and messages with 0.6.0
+  peers (the send fix is on the sender side; 0.6.0 devices do not take part in Watch Together).
+- Watch Together needs the automatic Bluetooth LE + Wi-Fi mode (not `NEARBY`) and cleartext traffic to `127.0.0.1`
+  for the loopback playback URL (allowed by default).
+- Migration: handle `TransferFailed(CONNECTION_TIMEOUT)` per recipient (offer a retry); drop any "invite first, then
+  retry" path built on `NO_CONNECTED_RECIPIENT`; do not assume `Started` means "the peer is connected". If a 25 s
+  delay for connected recipients matters, send to connected and not-yet-connected recipients in separate calls.
+- Sealed classes (`WatchTogetherState`, `WatchTogetherEvent`, …) may gain subclasses: keep an `else` branch.
+
+### Known limits
+
+- Files over Bluetooth: 256 KiB per send by default (0…2 MiB). No Wi-Fi between Android and iPhone.
+- Watch Together: data between devices only over fast local links (Wi-Fi on, no hotspot); a local file hosted on an
+  iPhone cannot reach Android guests (and the reverse): host a server stream for mixed groups; one session per
+  device; sources are a local file or an HTTP(S) origin answering byte ranges with `206`. Multi-phone radio
+  behaviour and long background suspension were validated on JVM tests: validate your own scenarios before
+  shipping.
+- Security: the Bluetooth link is not encrypted and the Wi-Fi Direct / Aware channel carries frames without TLS.
+  Encrypt private content end to end in the app.
+
 ## 0.6.0 — 2026-11-04
 
 ### Highlights

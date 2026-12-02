@@ -7,7 +7,8 @@ servers. Two complementary flows are available:
 - **Offline mode**: manual, AirDrop-like, and works **without any internet connection**.
   Your app drives discovery, connection and sending through the SDK and gets callbacks for
   every step. Since 0.6.0 it runs over **Bluetooth LE + Wi-Fi**, chosen automatically, and
-  reaches **iPhones** running HopcastKit 0.6.0.
+  reaches **iPhones** running HopcastKit 0.6.0 or later. Since 0.7.2 it also offers
+  **Watch Together**: synchronized group playback of one media between nearby devices.
 - **Online mode**: fully automatic. Your app tells Hopcast which contents each device
   *has* and which contents it *needs*; the Hopcast cloud matches nearby devices and the
   SDK performs the transfer in the background. No transfer UI to build.
@@ -15,6 +16,33 @@ servers. Two complementary flows are available:
 Both flows share one device identity, one cache directory and one set of listeners, and
 can run side by side (`HYBRID` mode). Every exchange is reported to your Hopcast
 dashboard, including whether it used the online or offline flow.
+
+## What's new in 0.7.2
+
+Released 2026-12-03. Full notes: [CHANGELOG.md](CHANGELOG.md#072--2026-12-03). First public
+0.7.x; interoperates with iOS HopcastKit 0.7.2.
+
+- **Watch Together** ([section 2.14](#214-watch-together)): one device hosts a local file or
+  an HTTP(S) stream, nearby devices join and play it in sync in the app's own player. Opt-in
+  with `Builder.setWatchTogetherEnabled(true)`. New optional artifact
+  `fr.hopcast:sdk-hopcast-android-media3:0.7.2` (`Media3PlayerClock` for ExoPlayer).
+- **Kill switch**: if your SDK key is revoked, the SDK shuts down for good and tells you once
+  (`HopcastSDK.setSdkDisabledListener`, `HopcastSDK.isDisabled`,
+  `HopcastIdentityException.SdkDisabled`) — see [section 2.4](#24-enroll-the-device-once).
+- **A send connects by itself**: `trySendFiles` / `sendFiles` to a discovered but not
+  connected neighbor no longer fails with `NO_CONNECTED_RECIPIENT`; the SDK opens the link
+  and the transfer starts once it is up. No link within 25 s: that recipient fails with
+  `TransferFailed(CONNECTION_TIMEOUT)`. Calling `inviteNeighbors` before sending is now
+  optional ([section 2.6](#26-offline-mode-automatic-bluetooth-le--wi-fi)).
+- **A recipient can take its time to accept**: the fast (Wi-Fi) link is kept while an
+  invitation awaits the recipient's decision (up to 5 min), instead of failing with a
+  misleading `TOO_LARGE_FOR_BLUETOOTH` after 30 s.
+- `Builder.setAutoDisconnectAfterTransfer` applies to the deprecated Nearby transport only;
+  in the default mode pass `disconnectAfterTransfer = true` to the send that should drop the
+  link.
+- No public declaration of 0.6.0 was removed or changed; no new manifest entry or
+  permission. Upgrading: bump the version and handle `TransferFailed(CONNECTION_TIMEOUT)` per
+  recipient (offer a retry); `Started` no longer means "the peer is connected".
 
 ## What's new in 0.6.0
 
@@ -48,7 +76,7 @@ Released 2026-11-04. Full notes: [CHANGELOG.md](CHANGELOG.md#060--2026-11-04).
 
 | Path | Content |
 |---|---|
-| `maven/` | A static Maven repository holding the SDK (`fr.hopcast:sdk-hopcast-android`): compiled AAR, POM, Gradle module metadata, checksums |
+| `maven/` | A static Maven repository holding the SDK (`fr.hopcast:sdk-hopcast-android`) and, since 0.7.2, the optional Media3 adapter (`fr.hopcast:sdk-hopcast-android-media3`): compiled AARs, POMs, Gradle module metadata, checksums |
 | `docs/API.md` | Public API reference (Android and iOS side by side) |
 | `CHANGELOG.md` | Release notes |
 
@@ -134,6 +162,9 @@ dependencies {
     implementation("fr.hopcast:sdk-hopcast-android:0.6.0")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")
 
+    // Optional, Watch Together with Media3 / ExoPlayer only (section 2.14).
+    implementation("fr.hopcast:sdk-hopcast-android-media3:0.7.2")
+
     // Online / hybrid mode only — see the note below.
     implementation("com.google.firebase:firebase-messaging:23.4.1")
 }
@@ -165,6 +196,9 @@ dependencies {
     implementation 'fr.hopcast:sdk-hopcast-android:0.6.0'
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.0.4'
 
+    // Optional, Watch Together with Media3 / ExoPlayer only (section 2.14).
+    implementation 'fr.hopcast:sdk-hopcast-android-media3:0.7.2'
+
     // Online / hybrid mode only — see the note below.
     implementation 'com.google.firebase:firebase-messaging:23.4.1'
 }
@@ -181,6 +215,9 @@ Notes:
   themselves (plus the usual `google-services` plugin and `google-services.json`). Without
   it the online mode still works whenever your app is running — it just can't be woken up.
 - **R8 / ProGuard**: see [section 1.3](#13-r8--proguard-minified-release-builds).
+- **`sdk-hopcast-android-media3`** is optional and declares no dependency: keep
+  `fr.hopcast:sdk-hopcast-android` (same version) and add your own Media3 version
+  (`androidx.media3:media3-exoplayer`, 1.2.1 or later).
 
 ### 1.3 R8 / ProGuard (minified release builds)
 
@@ -358,6 +395,24 @@ network call). Failures are `HopcastIdentityException.Server` (HTTP error, `stat
 `HopcastSDK.clearIdentity()` drops the identity (account switching, tests); re-provision
 afterwards.
 
+**Kill switch (0.7.2).** When your SDK key is revoked from the console, the next token
+refresh answers `403 {"error":"sdk key revoked"}` and the SDK shuts down for good (Bluetooth /
+Wi-Fi exchanges, online mode, reporting), purges its credentials (the local reporting queue
+is kept) and notifies you **once**, on the main thread. From then on every Hopcast API is a
+silent no-op. Register the listener before `build()`; at later launches read `isDisabled`
+(the notification is not replayed):
+
+```kotlin
+HopcastSDK.setSdkDisabledListener { reason: SdkDisabledReason ->   // SDK_KEY_REVOKED
+    // hide the sharing UI; nothing else to do
+}
+if (HopcastSDK.isDisabled) { /* hide the sharing UI */ }
+```
+
+`provision` with the same key then fails with `HopcastIdentityException.SdkDisabled`; only a
+build shipping a **new** SDK key brings the SDK back (through `provision`). An offline-only
+device is shut down within about 24 h of touching the network.
+
 ### 2.5 Register listeners
 
 ```kotlin
@@ -395,10 +450,12 @@ object : DeviceDiscoveryListener {
 }
 ```
 
-**Connection** — a recipient must be connected before you send to it:
+**Connection** — since 0.7.2 you can send directly to a discovered neighbor: the SDK opens
+the link itself (see *Send files* below). Inviting first is optional; it warms the link up
+so that a later send starts at once:
 
 ```kotlin
-HopcastSDK.inviteNeighbors(listOf(neighbor.endpointId))
+HopcastSDK.inviteNeighbors(listOf(neighbor.endpointId))   // optional
 
 // Receiver side (ConnectionListener), unless setAutoAcceptConnections(true):
 override fun onIncomingConnectionRequest(neighbor: Neighbor) {
@@ -438,14 +495,26 @@ when (result) {
 |---|---|
 | `NOT_READY` | not provisioned, not built, or `integrationError` set |
 | `SOURCE_UNREADABLE` | a source file is missing or unreadable |
-| `NO_CONNECTED_RECIPIENT` | no recipient is connected |
+| `NO_CONNECTED_RECIPIENT` | none of the recipients is connected or known (discovered), or sharing is off |
 | `TOO_LARGE_FOR_BLUETOOTH` | a recipient reachable over Bluetooth only, with no possible Wi-Fi, cannot take that total size. One such recipient refuses the whole send |
+
+A recipient that is discovered (or was connected earlier) but is not connected now does
+**not** cause a refusal: the SDK invites it itself (as `inviteNeighbors` does), returns
+`Started(transferId)`, and the transfer to it starts once the link is up. If no link comes
+up within **25 s**, or the peer refuses the connection, that recipient fails through the
+normal events: `TRANSFER_FAILED` + `TransferFailed(CONNECTION_TIMEOUT)` — show it and offer a
+retry. A send mixing connected and not-yet-connected recipients is one transfer that leaves
+once every recipient is linked, or at the 25 s mark for those that are: connected recipients
+may wait up to 25 s, so send to them in a separate call if that matters.
 
 A refused send creates nothing, sends nothing and **emits no event**. The legacy
 `sendFiles(…)` (returns `String?`) is still available; for a send too large for Bluetooth it
 returns a transfer id followed by `TRANSFER_FAILED` + `TransferFailed(TOO_LARGE_FOR_BLUETOOTH)`
 for every recipient. Both accept optional `metadata: ByteArray?` (delivered as
-`TransferInvitation.customMetadata`) and a per-call `disconnectAfterTransfer`.
+`TransferInvitation.customMetadata`) and a per-call `disconnectAfterTransfer`: in the default
+mode, only a send with `disconnectAfterTransfer = true` drops the link after the transfer
+(`Builder.setAutoDisconnectAfterTransfer` applies to the deprecated Nearby transport only); a
+later send reopens it.
 
 **Small messages** (≤ 24 000 bytes, no invitation, no transfer events):
 
@@ -541,8 +610,14 @@ object Hopcast {
             override fun onTransferInvitation(invitation: TransferInvitation) {}
             override fun onTransferStateChanged(transferId: String, isReceiver: Boolean, state: TransferState, peer: Neighbor) {}
             override fun onTransferEvent(event: TransferEvent) {
-                if (event is TransferEvent.TransferFailed && event.reason == TransferErrorReason.TOO_LARGE_FOR_BLUETOOTH) {
-                    // discovered after the send started: no Wi-Fi possible with this peer; shrink or give up
+                if (event is TransferEvent.TransferFailed) when (event.reason) {
+                    TransferErrorReason.TOO_LARGE_FOR_BLUETOOTH -> {
+                        // discovered after the send started: no Wi-Fi possible with this peer; shrink or give up
+                    }
+                    TransferErrorReason.CONNECTION_TIMEOUT -> {
+                        // the peer could not be reached (no link within 25 s) or Wi-Fi never came up: offer a retry
+                    }
+                    else -> Unit
                 }
             }
         }, "app")
@@ -554,7 +629,7 @@ object Hopcast {
         if (HopcastSDK.isProvisioned) {
             HopcastSDK.startSharing(object : DeviceDiscoveryListener {
                 override fun onNeighborsChanged(neighbors: List<Neighbor>) {
-                    HopcastSDK.inviteNeighbors(neighbors.map { it.endpointId })
+                    // show the list; send() below opens the link by itself (no inviteNeighbors needed)
                 }
             })
         }
@@ -569,7 +644,7 @@ object Hopcast {
             return
         }
         when (val r = HopcastSDK.trySendFiles(listOf(peer.endpointId), listOf(file))) {
-            is SendFilesResult.Started -> println("started ${r.transferId}") // outcome via TransferListener
+            is SendFilesResult.Started -> println("started ${r.transferId}") // link opened if needed; outcome via TransferListener
             is SendFilesResult.Refused -> when (r.reason) {
                 SendRefusalReason.TOO_LARGE_FOR_BLUETOOTH -> println("shrink below ${cap ?: 262_144L} bytes")
                 SendRefusalReason.NOT_READY,
@@ -588,11 +663,12 @@ created:
 
 | Peer | Messages (`sendBytes`), small files (≤ `PeerInfo.maxFileBytes`) | Larger files |
 |---|---|---|
-| Android 0.6.0, Wi-Fi channel already open | Wi-Fi | Wi-Fi |
-| Android 0.6.0, Bluetooth only, both sides with Wi-Fi on (API 29+) | Bluetooth | `Started`; a Bluetooth wake-up brings up **Wi-Fi Direct** (Wi-Fi Aware as fallback) and the file leaves over Wi-Fi. Sender: `onOutgoingPendingPayload`, state stays `TRANSFER_INVITED`; receiver: `onPendingPayload`. Kept 10 min, then `CONNECTION_TIMEOUT` |
+| Android 0.6.0+, Wi-Fi channel already open | Wi-Fi | Wi-Fi |
+| Android 0.6.0+, Bluetooth only, both sides with Wi-Fi on (API 29+) | Bluetooth | `Started`; a Bluetooth wake-up brings up **Wi-Fi Direct** (Wi-Fi Aware as fallback) and the file leaves over Wi-Fi. Sender: `onOutgoingPendingPayload`, state stays `TRANSFER_INVITED`; receiver: `onPendingPayload`. Kept 10 min, then `CONNECTION_TIMEOUT` |
 | Android with Wi-Fi off, or API 26–28 (no Wi-Fi Direct without a dialog) | Bluetooth | **refused**: `Refused(TOO_LARGE_FOR_BLUETOOTH)` |
-| iPhone (HopcastKit 0.6.0) | Bluetooth | **refused**: `Refused(TOO_LARGE_FOR_BLUETOOTH)` — no Wi-Fi between Android and iPhone |
-| Not connected | `false` | `Refused(NO_CONNECTED_RECIPIENT)` |
+| iPhone (HopcastKit 0.6.0+) | Bluetooth | **refused**: `Refused(TOO_LARGE_FOR_BLUETOOTH)` — no Wi-Fi between Android and iPhone |
+| Discovered (or connected earlier), not connected now | `sendBytes` returns `false` | `Started`; the SDK opens the link, then the rows above apply. No link within 25 s: `TransferFailed(CONNECTION_TIMEOUT)` |
+| Unknown id | `false` | `Refused(NO_CONNECTED_RECIPIENT)` (when no recipient of the send is connected or known) |
 
 **"Too large for Bluetooth" is always explicit** — never a silent stall nor a generic
 failure:
@@ -602,7 +678,14 @@ failure:
 | Known before sending (Bluetooth-only peer, no shared Wi-Fi) | `Refused(TOO_LARGE_FOR_BLUETOOTH)`, nothing created, no event | returns a transfer id, then per recipient `TRANSFER_FAILED` + `TransferFailed(TOO_LARGE_FOR_BLUETOOTH)` |
 | The recipient answers that it cannot bring Wi-Fi up | `TransferFailed(TOO_LARGE_FOR_BLUETOOTH)` | same |
 | While waiting for Wi-Fi, the recipient (still linked over Bluetooth) stops offering any shared Wi-Fi technology (Wi-Fi turned off) | `TransferFailed(TOO_LARGE_FOR_BLUETOOTH)` at once (not after 10 min) | same |
-| The Wi-Fi channel was lost between the invitation and the file, and the file exceeds the Bluetooth cap | `TransferFailed(TOO_LARGE_FOR_BLUETOOTH)` | same |
+| The Wi-Fi channel was lost before the recipient accepted, the file exceeds the Bluetooth cap and the recipient can no longer use Wi-Fi | `TransferFailed(TOO_LARGE_FOR_BLUETOOTH)` | same |
+
+**A recipient can take its time to accept** (0.7.2): the Wi-Fi channel opened for a
+transfer is kept up while the invitation awaits the recipient's decision (at most 5 min;
+released on accept, reject, cancel or failure). If the channel is gone anyway when the
+recipient accepts, the sender brings Wi-Fi up again before sending and fails only if that
+does not succeed within 45 s (`CONNECTION_TIMEOUT`). In 0.6.0 such a transfer failed with
+`TOO_LARGE_FOR_BLUETOOTH` when the recipient took more than 30 s to accept.
 
 A recipient that disconnects while its transfer waits for Wi-Fi keeps waiting until
 expiry (`CONNECTION_TIMEOUT`).
@@ -748,7 +831,7 @@ travels next to it: read it with `peerInfo(endpointId)?.alias`.
 
 ### 2.12 Migrating from 0.5.2
 
-1. Bump the dependency to `0.6.0` and set your app's `minSdk` to 26. No public declaration
+1. Bump the dependency (0.6.0 or later) and set your app's `minSdk` to 26. No public declaration
    of 0.5.2 was removed or changed.
 2. **Transport**: 0.5.2 used Google Nearby Connections; 0.6.0 uses the automatic
    Bluetooth LE + Wi-Fi mode, which reaches iPhones. **A 0.6.0 phone does not see a 0.5.2
@@ -758,9 +841,9 @@ travels next to it: read it with `peerInfo(endpointId)?.alias`.
    runs 0.6.0. Nearby-only features (auto-sync `ContentProvider`, `setTransferWatchdog`,
    `setAutoDisconnectAfterTransfer`, bulk sends and their `BulkSendStarted` /
    `BulkSendFinished` events, telemetry endpoint) only work in that mode.
-3. **Send to connected peers.** In the default mode, `trySendFiles` to a peer that is not
-   connected is refused with `NO_CONNECTED_RECIPIENT` (0.5.2 queued a bulk send and
-   connected for you): call `inviteNeighbors` first, or use `setAutoAcceptConnections(true)`.
+3. **Connections.** Since 0.7.2, `trySendFiles` to a discovered peer that is not connected
+   opens the link by itself, as 0.5.2 did (0.6.0 refused it with `NO_CONNECTED_RECIPIENT`).
+   The receiver still accepts the connection unless it uses `setAutoAcceptConnections(true)`.
 4. **New requirements** ([section 2.1](#21-requirements-checked-by-the-sdk)): device API
    26+, a `connectedDevice` foreground service (declare `HopcastService` or type your own
    service; 0.5.2 suggested `dataSync|connectedDevice`), merged permissions kept. Check
@@ -788,6 +871,71 @@ HopcastSDK.release()    // tears everything down (also clears integrationError);
 
 The device identity and the queued exchange reports survive `release()`.
 
+### 2.14 Watch Together
+
+Synchronized group playback of one media between nearby devices (0.7.2, interoperable with
+iOS HopcastKit 0.7.2). One device hosts a local file or an HTTP(S) stream; nearby devices see
+an invitation ("Alice is watching *Movie* — Join"), join, open a local playback URL in the
+app's own player and play at the same position (within a few tens of milliseconds). Play,
+pause, seek and rate are shared; any participant can control playback or end the session
+for everyone. Nearby Android devices share the media over Wi-Fi peer-to-peer, so a server
+stream is downloaded about once per group; HTTP headers stay on the device. A device
+reachable only over Bluetooth gets playback control but no media data.
+
+Opt in on every launch, in the automatic Bluetooth LE + Wi-Fi mode (not `NEARBY`); no new
+manifest entry or permission. The playback URL is `http://127.0.0.1:<port>/…`: cleartext to
+`127.0.0.1` must be allowed (it is by default unless your network security config forbids
+cleartext). Call everything from the main thread; callbacks come back on the main thread.
+
+```kotlin
+// app/build.gradle.kts — optional Media3 adapter
+implementation("fr.hopcast:sdk-hopcast-android-media3:0.7.2")
+implementation("androidx.media3:media3-exoplayer:1.2.1")
+```
+
+```kotlin
+HopcastSDK.Builder(deviceName, context, lifecycleOwner, cacheDir)
+    .setWatchTogetherEnabled(true)        // off by default
+    .build()
+// WatchTogether.isAvailable: built with the flag, provisioned and not disabled
+
+// Both sides: open the playback URL in your player and attach a PlayerClock
+val myListener = object : WatchTogetherListener {
+    override fun onPlaybackUrlReady(session: WatchTogetherSession, url: String) {
+        player.setMediaItem(MediaItem.fromUri(url)); player.prepare()
+        session.attach(Media3PlayerClock(player))   // or your own PlayerClock
+    }
+    override fun onStateChanged(session: WatchTogetherSession, state: WatchTogetherState) { /* Preparing, Active, HostLost, Ended(reason)… */ }
+    override fun onEvent(session: WatchTogetherSession, event: WatchTogetherEvent) { }
+}
+
+// Host (local file, or WatchTogetherSource.Http(url, headers, sourceGroupId))
+val session = WatchTogether.host(
+    source = WatchTogetherSource.LocalFile(File(filesDir, "movie.mp4")),
+    media = WatchTogetherMedia(title = "Movie", duration = 5400.0, contentType = "video/mp4"),
+    listener = myListener,
+)
+
+// Guests: invitations, then join
+WatchTogether.setInvitationListener(object : WatchTogetherInvitationListener {
+    override fun onInvitation(invitation: WatchTogetherInvitation) { show(WatchTogether.invitations) }
+    override fun onInvitationWithdrawn(invitation: WatchTogetherInvitation) { show(WatchTogether.invitations) }
+})
+val joined = WatchTogether.join(invitation, listener = myListener)
+
+// Route your controls through the session so that everyone follows
+session.play(); session.pause(); session.seek(120.0); session.setRate(1.0)
+session.leave()   // or session.end() to stop it for everyone
+```
+
+Limits: data between devices only over fast local links (Wi-Fi on, no hotspot); a local file
+hosted on an iPhone cannot reach Android guests (and the reverse): host a server stream for
+mixed groups; one session per device; an HTTP(S) origin must answer `Range` requests with
+`206`. Multi-phone radio behaviour and long background suspension were validated on JVM
+tests: validate your own scenarios before shipping. Sealed classes (`WatchTogetherState`,
+`WatchTogetherEvent`, …) may gain subclasses: keep an `else` branch. Full reference:
+[docs/API.md](docs/API.md#10-watch-together-072).
+
 ---
 
 ## 3. API quick reference
@@ -797,12 +945,14 @@ Complete reference, with the iOS equivalents: [docs/API.md](docs/API.md).
 | Area | API |
 |---|---|
 | Identity | `provision(sdkKey, userId, callback)`, `provision(context, sdkKey, userId, callback)`, `isProvisioned`, `clearIdentity()`, `deviceUuid` |
-| Setup | `Builder(deviceId, context, lifecycleOwner, cacheDirectory)` → `setMode`, `setServiceId`, `setAutoAcceptConnections`, `setIncomingTransferPolicy`, `setBluetoothMaxFileBytes`, `setOnlineConfig`, `build()`, `buildOrThrow()` |
+| Kill switch | `setSdkDisabledListener(listener)` → `onSdkDisabled(SdkDisabledReason)`, `isDisabled`, `HopcastIdentityException.SdkDisabled` |
+| Setup | `Builder(deviceId, context, lifecycleOwner, cacheDirectory)` → `setMode`, `setServiceId`, `setAutoAcceptConnections`, `setIncomingTransferPolicy`, `setBluetoothMaxFileBytes`, `setOnlineConfig`, `setWatchTogetherEnabled`, `build()`, `buildOrThrow()` |
 | Requirements | `integrationError`, `HopcastIntegrationException.missing`, `IntegrationRequirement` (`MinApiLevel`, `ManifestPermission`, `ForegroundService`), `getRequiredPermissions()`, `getMissingPermissions()` |
 | Modes | `enableOfflineMode()`, `disableOfflineMode()`, `enableOnlineMode()`, `disableOnlineMode()`, `mode`, `offlineTransport` (read-only) |
 | Discovery, connection | `startSharing(listener)`, `stopSharing()`, `inviteNeighbors(endpointIds)`, `acceptInvitation(endpointId)`, `rejectInvitation(endpointId)`, `disconnect(endpointId)` |
 | Peers | `peerInfo(endpointId)` → `PeerInfo`, `connectedPeers` |
-| Sending | `trySendFiles(endpointIds, files, metadata, disconnectAfterTransfer)` → `SendFilesResult` (`Started`, `Refused(SendRefusalReason)`), `sendFiles(…)`, `sendBytes(endpointIds, bytes)`, `cancelTransfer(transferId)` |
+| Sending | `trySendFiles(endpointIds, files, metadata, disconnectAfterTransfer)` → `SendFilesResult` (`Started`, `Refused(SendRefusalReason)`) — connects a discovered recipient by itself; `sendFiles(…)`, `sendBytes(endpointIds, bytes)`, `cancelTransfer(transferId)` |
+| Watch Together | `WatchTogether.host`, `join`, `setInvitationListener`, `invitations`, `currentSession`, `isAvailable`; `WatchTogetherSession` (`attach`, `play`, `pause`, `seek`, `setRate`, `leave`, `end`, `state`, `playbackUrl`, `participants`); `PlayerClock`, `Media3PlayerClock` (media3 artifact) |
 | Receiving | `acceptTransfer(transferId)`, `rejectTransfer(transferId)` |
 | State (read-only) | `activeTransfers`, `isTransferInProgress(endpointId)` |
 | Online | `reportDownloadedFile(infraType, contentIds)`, `reportRemovedFile(contentIds)`, `declareNeed(contentId, ttlSeconds)`, `cancelNeed(needId)`, `handleFcmToken(token)`, `handleFcmMessage(data)` |
@@ -825,15 +975,23 @@ Complete reference, with the iOS equivalents: [docs/API.md](docs/API.md).
   be declared where your project resolves dependencies (`settings.gradle(.kts)` with
   `dependencyResolutionManagement`, or `allprojects` in legacy projects).
 - **Devices don't see each other** — both apps must use the same `serviceId` and SDK 0.6.0
-  (a 0.6.0 phone does not see a 0.5.2 phone, [section 2.12](#212-migrating-from-052)),
+  or later (a 0.6.0+ phone does not see a 0.5.2 phone, [section 2.12](#212-migrating-from-052)),
   `getMissingPermissions()` must be empty, and Bluetooth must be on. Use physical devices.
 - **Nothing happens in the background** — the `connectedDevice` foreground service must be
   running (started from a visible activity after the Bluetooth permissions were granted);
   swiping the task away stops `HopcastService`.
 - **`Refused(TOO_LARGE_FOR_BLUETOOTH)`** — the recipient is an iPhone, has Wi-Fi off, or runs
   Android 8–9 (API 26–28): shrink the file under `peerInfo(endpointId).maxFileBytes`.
-- **`Refused(NO_CONNECTED_RECIPIENT)`** — connect first (`inviteNeighbors`, accepted by the
-  peer) and check `connectedPeers`.
+- **`Refused(NO_CONNECTED_RECIPIENT)`** — none of the ids is connected or discovered (or
+  sharing is off): use ids from `onNeighborsChanged` and check that `startSharing` ran.
+- **`Started`, then `TransferFailed(CONNECTION_TIMEOUT)` about 25 s later** — the SDK could not
+  open a link to that recipient (out of range, Bluetooth off, connection refused). Offer a
+  retry; the receiver must accept the connection unless `setAutoAcceptConnections(true)`.
+- **A large file failed with `TOO_LARGE_FOR_BLUETOOTH` when the recipient accepted late
+  (0.6.0)** — fixed in 0.7.2: the Wi-Fi channel is kept while the invitation is pending.
+- **Everything stopped working, `HopcastSDK.isDisabled` is `true`** — your SDK key was
+  revoked (kill switch, [section 2.4](#24-enroll-the-device-once)); ship a build with a new
+  key.
 - **A large file stays "invited" for a long time** — it waits for Wi-Fi
   (`onOutgoingPendingPayload`); it leaves when the receiver brings Wi-Fi up, or fails with
   `CONNECTION_TIMEOUT` after 10 min.
